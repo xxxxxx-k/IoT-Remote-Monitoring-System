@@ -176,7 +176,7 @@ class EdgeMqttWorker(QObject):
         elif parsed_message.control_mode is ControlMode.LOCAL:
             target_mode_text = "本地"
         else:
-            target_mode_text = "自动"
+            target_mode_text = "本地"
 
         self._emit_log(
             f"收到控制指令 {parsed_message.command_name}，目标模式 {target_mode_text}："

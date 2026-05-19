@@ -33,7 +33,7 @@ from code.fermenter_core import get_default_mqtt_config, validate_device_id
 DEFAULT_MQTT_CONFIG = get_default_mqtt_config()
 
 # 课程作业常用启动配置：直接修改这里即可运行当前文件。
-EDGE_DEVICE_ID = "fermenter-edge-01"
+EDGE_DEVICE_ID = "fermenter-edge-ljk"
 EDGE_BROKER_HOST = DEFAULT_MQTT_CONFIG.host
 EDGE_BROKER_PORT = DEFAULT_MQTT_CONFIG.port
 EDGE_KEEPALIVE_SECONDS = DEFAULT_MQTT_CONFIG.keepalive_seconds

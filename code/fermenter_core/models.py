@@ -146,7 +146,6 @@ class ControlMode(str, Enum):
 
     LOCAL = "local"
     REMOTE = "remote"
-    AUTO = "auto"
 
     @classmethod
     def from_value(cls, value: "ControlMode | str") -> "ControlMode":
@@ -161,18 +160,15 @@ class ControlMode(str, Enum):
             "本地": cls.LOCAL,
             "remote": cls.REMOTE,
             "远程": cls.REMOTE,
-            "auto": cls.AUTO,
-            "自动": cls.AUTO,
         }
         if normalized_value not in alias_map:
-            raise ValueError("control_mode must be local, remote, auto, 本地, 远程, or 自动")
+            raise ValueError("control_mode must be local, remote, 本地, 远程")
         return alias_map[normalized_value]
 
     def to_wire_value(self) -> str:
         return {
             ControlMode.LOCAL: "本地",
-            ControlMode.REMOTE: "远程",
-            ControlMode.AUTO: "自动",
+            ControlMode.REMOTE: "远程"
         }[self]
 
 

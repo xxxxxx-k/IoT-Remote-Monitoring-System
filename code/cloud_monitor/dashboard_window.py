@@ -293,23 +293,65 @@ class TrendChartWidget(QFrame):
         upper_axis = self._figure.add_subplot(211)
         lower_axis = self._figure.add_subplot(212, sharex=upper_axis)
 
-        for axis in (upper_axis, lower_axis):
-            axis.set_facecolor("#f8fbfd")
-            axis.tick_params(colors="#617583", labelsize=9)
-            for spine in axis.spines.values():
-                spine.set_color("#d5e0e8")
-            axis.grid(True, color="#dde7ee", linestyle="--", alpha=0.9)
+        upper_axis.set_facecolor("#f8fbfd")
+        upper_axis.tick_params(colors="#617583", labelsize=9)
+        for spine in upper_axis.spines.values():
+            spine.set_color("#d5e0e8")
+        upper_axis.grid(True, color="#dde7ee", linestyle="--", alpha=0.9)
 
-        upper_axis.plot(x_axis, temperature_values, color="#cb5d3d", linewidth=2.2, label="温度")
-        upper_axis.plot(x_axis, oxygen_values, color="#3f7886", linewidth=2.2, label="溶氧")
-        upper_axis.set_ylabel("温度 / 溶氧", color="#294050")
+        lower_axis.set_facecolor("#f8fbfd")
+        lower_axis.tick_params(colors="#617583", labelsize=9)
+        for spine in lower_axis.spines.values():
+            spine.set_color("#d5e0e8")
+        lower_axis.grid(True, color="#dde7ee", linestyle="--", alpha=0.9)
+
+        upper_axis_twin = upper_axis.twinx()
+        upper_axis_twin.tick_params(colors="#617583", labelsize=9)
+        for spine in upper_axis_twin.spines.values():
+            spine.set_color("#d5e0e8")
+
+        l1 = upper_axis.plot(x_axis, temperature_values, color="#cb5d3d", linewidth=2.2, label="温度")
+        upper_axis.set_ylabel("温度 (°C)", color="#cb5d3d")
+        y_min, y_max = upper_axis.get_ylim()
+        if y_max - y_min < 5.0:
+            mid = (y_max + y_min) / 2
+            upper_axis.set_ylim(mid - 2.5, mid + 2.5)
+
+        l2 = upper_axis_twin.plot(x_axis, oxygen_values, color="#3f7886", linewidth=2.2, label="溶氧")
+        upper_axis_twin.set_ylabel("溶氧 (%)", color="#3f7886")
+        y_min, y_max = upper_axis_twin.get_ylim()
+        if y_max - y_min < 30.0:
+            mid = (y_max + y_min) / 2
+            upper_axis_twin.set_ylim(mid - 15.0, mid + 15.0)
+
         upper_axis.set_title(f"设备 {state.device_id} 最近 {len(samples)} 个采样点趋势", color="#294050", fontsize=12)
-        upper_axis.legend(loc="upper left", frameon=False, labelcolor="#294050")
+        
+        lines_upper = l1 + l2
+        labels_upper = [l.get_label() for l in lines_upper]
+        upper_axis.legend(lines_upper, labels_upper, loc="upper left", frameon=False, labelcolor="#294050")
 
-        lower_axis.plot(x_axis, ph_values, color="#4b86c5", linewidth=2.2, label="酸碱度")
-        lower_axis.plot(x_axis, foam_values, color="#d3893c", linewidth=2.2, label="泡沫")
-        lower_axis.set_ylabel("酸碱度 / 泡沫", color="#294050")
-        lower_axis.legend(loc="upper left", frameon=False, labelcolor="#294050")
+        lower_axis_twin = lower_axis.twinx()
+        lower_axis_twin.tick_params(colors="#617583", labelsize=9)
+        for spine in lower_axis_twin.spines.values():
+            spine.set_color("#d5e0e8")
+
+        l3 = lower_axis.plot(x_axis, ph_values, color="#4b86c5", linewidth=2.2, label="酸碱度")
+        lower_axis.set_ylabel("酸碱度 (pH)", color="#4b86c5")
+        y_min, y_max = lower_axis.get_ylim()
+        if y_max - y_min < 1.25:
+            mid = (y_max + y_min) / 2
+            lower_axis.set_ylim(mid - 0.625, mid + 0.625)
+
+        l4 = lower_axis_twin.plot(x_axis, foam_values, color="#d3893c", linewidth=2.2, label="泡沫")
+        lower_axis_twin.set_ylabel("泡沫 (%)", color="#d3893c")
+        y_min, y_max = lower_axis_twin.get_ylim()
+        if y_max - y_min < 20.0:
+            mid = (y_max + y_min) / 2
+            lower_axis_twin.set_ylim(mid - 10.0, mid + 10.0)
+        
+        lines_lower = l3 + l4
+        labels_lower = [l.get_label() for l in lines_lower]
+        lower_axis.legend(lines_lower, labels_lower, loc="upper left", frameon=False, labelcolor="#294050")
 
         if x_axis:
             tick_step = max(1, len(x_axis) // 5)
@@ -657,6 +699,7 @@ class CloudMonitorWindow(QMainWindow):
         ]
         self._overview_grid = stats_layout
         overview_layout.addLayout(stats_layout)
+        overview_layout.addStretch(1)
 
         device_list_panel, device_list_layout = self._build_section_panel("发酵罐列表")
         self._device_list = QListWidget(self)
@@ -697,9 +740,10 @@ class CloudMonitorWindow(QMainWindow):
 
         trend_panel, trend_layout = self._build_section_panel("趋势图")
         self._trend_chart = TrendChartWidget(self)
-        self._trend_chart.setMinimumHeight(280)
-        self._trend_chart.setMaximumHeight(360)
+        self._trend_chart.setMinimumHeight(360)
+        self._trend_chart.setMaximumHeight(480)
         trend_layout.addWidget(self._trend_chart, 1)
+        trend_layout.addStretch(1)
 
         side_panel = QWidget(self)
         side_panel.setObjectName("SidePanel")
@@ -832,6 +876,7 @@ class CloudMonitorWindow(QMainWindow):
         layout.setSpacing(10)
 
         title_label = QLabel(title, panel)
+        title_label.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         title_label.setProperty("role", "sectionTitle")
 
         layout.addWidget(title_label)

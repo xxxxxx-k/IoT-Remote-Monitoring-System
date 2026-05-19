@@ -147,9 +147,7 @@ class FermenterEdgeSimulator(QObject):
             self._emit_log(f"收到无效控制模式：{mode_value}")
             return
 
-        if requested_mode is ControlMode.AUTO:
-            self._emit_log("自动模式请求将按本地自动模式处理。")
-            requested_mode = ControlMode.LOCAL
+        
 
         if requested_mode is self._control_mode:
             return
@@ -186,10 +184,7 @@ class FermenterEdgeSimulator(QObject):
             return
 
         requested_mode = command.control_mode
-        if requested_mode is ControlMode.AUTO:
-            self._emit_log("收到自动模式控制指令，边缘端将按本地模式处理。")
-            requested_mode = ControlMode.LOCAL
-
+        
         if requested_mode is ControlMode.LOCAL:
             if self._control_mode is not ControlMode.LOCAL:
                 self._emit_log("已收到 MQTT 模式切换指令，边缘端已切回本地模式。")

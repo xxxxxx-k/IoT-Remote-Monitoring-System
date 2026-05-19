@@ -315,10 +315,10 @@ class FermenterEdgeMainWindow(QMainWindow):
         sensor_grid.setVerticalSpacing(12)
         self._sensor_grid = sensor_grid
         self._sensor_cards = {
-            "temperature": MetricCard("温度", "℃", "#c56b2d", "工艺建议范围：28 - 38"),
-            "ph_value": MetricCard("pH", "pH", "#2b7a92", "工艺建议范围：5.5 - 8.0"),
-            "dissolved_oxygen": MetricCard("溶氧", "%", "#1f7d78", "工艺建议范围：30 - 90"),
-            "foam_level": MetricCard("泡沫", "%", "#8b6f47", "工艺建议范围：0 - 40"),
+            "temperature": MetricCard("温度", "℃", "#c56b2d", "工艺建议范围：28 - 38，最佳：33.0"),
+            "ph_value": MetricCard("pH", "pH", "#2b7a92", "工艺建议范围：5.5 - 8.0，最佳：6.8"),
+            "dissolved_oxygen": MetricCard("溶氧", "%", "#1f7d78", "工艺建议范围：30 - 90，最佳：60.0"),
+            "foam_level": MetricCard("泡沫", "%", "#8b6f47", "工艺建议范围：0 - 40，最佳：0.0"),
         }
         self._sensor_card_widgets = list(self._sensor_cards.values())
 
