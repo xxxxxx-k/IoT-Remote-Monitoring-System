@@ -1,0 +1,6 @@
+numpy
+matplotlib
+control
+scikit-fuzzy
+PyQt6
+paho-mqtt>=1.6,<3

@@ -1,0 +1,5 @@
+__pycache__/
+*.py[cod]
+*$py.class
+
+需求分析检查.md
