@@ -1,1 +1,4 @@
-﻿需求分析检查.md
+需求分析检查.md
+__pycache__/
+*.pyc
+.vscode/

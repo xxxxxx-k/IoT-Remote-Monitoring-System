@@ -13,7 +13,7 @@ from __future__ import annotations
 不直接改仿真器的内部状态，调试起来比较方便。
 """
 
-from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtCore import Qt, pyqtSignal, QSignalBlocker
 from PyQt6.QtWidgets import (
     QBoxLayout,
     QFrame,
@@ -27,6 +27,7 @@ from PyQt6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSizePolicy,
+    QSlider,
     QVBoxLayout,
     QWidget,
 )
@@ -84,7 +85,9 @@ class MetricCard(QFrame):
 
 
 class ActuatorCard(QFrame):
-    """执行器卡片，显示执行器名称、当前状态和进度条开度。"""
+    """执行器卡片，显示执行器名称、当前状态和滑块开度。"""
+
+    valueChanged = pyqtSignal(float)
 
     def __init__(self, title: str, accent_color: str) -> None:
         super().__init__()
@@ -108,31 +111,39 @@ class ActuatorCard(QFrame):
         header_layout.addStretch(1)
         header_layout.addWidget(self._state_label)
 
-        self._progress_bar = QProgressBar()
-        self._progress_bar.setRange(0, 100)
-        self._progress_bar.setTextVisible(False)
-        self._progress_bar.setFixedHeight(10)
+        self._slider = QSlider(Qt.Orientation.Horizontal)
+        self._slider.setRange(0, 100)
+        self._slider.setFixedHeight(16)
+        self._slider.valueChanged.connect(self._on_slider_value_changed)
 
         self._value_label = QLabel("0.0 %")
         self._value_label.setObjectName("ActuatorValue")
 
         layout.addLayout(header_layout)
-        layout.addWidget(self._progress_bar)
+        layout.addWidget(self._slider)
         layout.addWidget(self._value_label)
 
         self.update_status(0.0)
 
+    def _on_slider_value_changed(self, val: int) -> None:
+        self._value_label.setText(f"{float(val):.1f} %")
+        self.valueChanged.emit(float(val))
+
     def update_status(self, opening: float) -> None:
         value = max(0.0, min(100.0, opening))
         is_active = value >= 5.0
-        self._progress_bar.setValue(int(round(value)))
+        
+        with QSignalBlocker(self._slider):
+            self._slider.setValue(int(round(value)))
+            
         self._value_label.setText(f"{value:.1f} %")
         self._state_label.setText("运行" if is_active else "待机")
 
         chunk_color = self._accent_color if is_active else "#9aa8b3"
-        self._progress_bar.setStyleSheet(
-            "QProgressBar { background: #edf3f7; border: 1px solid #d7e1e8; border-radius: 6px; }"
-            f"QProgressBar::chunk {{ background: {chunk_color}; border-radius: 6px; }}"
+        self._slider.setStyleSheet(
+            "QSlider::groove:horizontal { background: #edf3f7; height: 6px; border-radius: 3px; }"
+            f"QSlider::sub-page:horizontal {{ background: {chunk_color}; border-radius: 3px; }}"
+            f"QSlider::handle:horizontal {{ background: {chunk_color}; width: 14px; margin: -4px 0; border-radius: 7px; border: 1.5px solid #ffffff; }}"
         )
         self._state_label.setStyleSheet(
             "QLabel#StateBadge {"
@@ -141,6 +152,9 @@ class ActuatorCard(QFrame):
             "border: 1px solid #d5dee6; border-radius: 12px; padding: 4px 10px;"
             "font-size: 12px; font-weight: 700; }"
         )
+
+    def set_editable(self, editable: bool) -> None:
+        self._slider.setEnabled(editable)
 
 
 class TrendChartCard(QFrame):
@@ -248,6 +262,7 @@ class FermenterEdgeMainWindow(QMainWindow):
     """实验四发酵罐边缘端主窗口，面向单台设备显示传感器、执行器与 MQTT 状态。"""
 
     mode_switch_requested = pyqtSignal(str)
+    actuator_changed = pyqtSignal(str, float)
     simulator_start_requested = pyqtSignal()
     simulator_stop_requested = pyqtSignal()
     mqtt_connect_requested = pyqtSignal()
@@ -286,7 +301,7 @@ class FermenterEdgeMainWindow(QMainWindow):
         window_title = QLabel("发酵罐边缘仿真设备")
         window_title.setObjectName("WindowTitle")
         subtitle_label = QLabel(
-            f"设备编号：{self._device_id}  ·  本地模糊控制、MQTT 联调与执行器回显"
+            f"设备编号：{self._device_id}  ·  本地控制、MQTT 联调与执行器回显"
         )
         subtitle_label.setObjectName("Subtitle")
         subtitle_label.setWordWrap(True)
@@ -376,10 +391,10 @@ class FermenterEdgeMainWindow(QMainWindow):
 
         mode_row = QHBoxLayout()
         mode_row.setSpacing(8)
-        self._local_button = QPushButton("本地自动")
+        self._local_button = QPushButton("本地")
         self._local_button.setObjectName("ModeButton")
         self._local_button.clicked.connect(lambda: self.mode_switch_requested.emit(ControlMode.LOCAL.value))
-        self._remote_button = QPushButton("远程接管")
+        self._remote_button = QPushButton("远程")
         self._remote_button.setObjectName("ModeButton")
         self._remote_button.clicked.connect(lambda: self.mode_switch_requested.emit(ControlMode.REMOTE.value))
         
@@ -389,7 +404,7 @@ class FermenterEdgeMainWindow(QMainWindow):
         mode_row.addWidget(self._local_button, 1)
         mode_row.addWidget(self._remote_button, 1)
 
-        self._mode_banner_label = QLabel("本地模糊控制运行中")
+        self._mode_banner_label = QLabel("本地模式运行中")
         self._mode_banner_label.setObjectName("Banner")
         self._mode_banner_label.setWordWrap(True)
 
@@ -436,6 +451,9 @@ class FermenterEdgeMainWindow(QMainWindow):
             "alkali_pump": ActuatorCard("加碱", "#419772"),
             "agitation": ActuatorCard("搅拌", "#3f7886"),
         }
+        for key, card in self._actuator_cards.items():
+            card.valueChanged.connect(lambda val, k=key: self.actuator_changed.emit(k, val))
+
         self._actuator_card_widgets = [
             self._actuator_cards[actuator_key]
             for actuator_key in ["heating", "cooling", "acid_pump", "alkali_pump", "agitation"]
@@ -611,9 +629,8 @@ class FermenterEdgeMainWindow(QMainWindow):
         self._actuator_cards["agitation"].update_status(snapshot.actuator.agitation)
 
         mode_text_map = {
-            ControlMode.LOCAL: "本地自动",
-            ControlMode.REMOTE: "远程接管",
-            ControlMode.AUTO: "自动",
+            ControlMode.LOCAL: "本地",
+            ControlMode.REMOTE: "远程",
         }
         mode_text = mode_text_map.get(snapshot.control_mode, "未知")
         owner_text = "本地控制" if not snapshot.remote_override else "远程控制"
@@ -627,21 +644,25 @@ class FermenterEdgeMainWindow(QMainWindow):
         self._trend_chart.update_trend(snapshot.trend)
         self._sync_mode_buttons(snapshot.control_mode)
 
+        editable = snapshot.control_mode is ControlMode.LOCAL
+        for card in self._actuator_cards.values():
+            card.set_editable(editable)
+
         if snapshot.control_mode is ControlMode.REMOTE:
             self._mode_banner_label.setText("远程控制已接管，执行器开度由 MQTT 指令覆盖。")
             self._mode_banner_label.setStyleSheet(
                 "QLabel#Banner { background: #fff1e3; color: #9a4d1f; border: 1px solid #edcaa7; }"
             )
             self._summary_label.setText(
-                "当前为远程模式。边缘端继续模拟工艺过程，但执行器将以云端下发的 JSON 指令为准，并实时回显到界面与遥测报文。"
+                "当前为远程模式。边缘端继续模拟工艺过程，但执行器以云端下发的 JSON 指令为准，并实时回显。"
             )
         else:
-            self._mode_banner_label.setText("本地模糊控制运行中，系统正自动调节加热、加酸、加碱与搅拌。")
+            self._mode_banner_label.setText("本地手动模式运行中，可通过滑动条调节加热、冷却、加酸、加碱与搅拌。")
             self._mode_banner_label.setStyleSheet(
                 "QLabel#Banner { background: #eaf5ef; color: #266247; border: 1px solid #c8dfd0; }"
             )
             self._summary_label.setText(
-                "当前为本地模式。系统使用实验四内部模糊控制器调节温度与 pH，并结合溶氧、泡沫生成冷却与搅拌控制。"
+                "当前为本地模式。边缘端模拟物理工艺过程，用户可通过下方滑动条手动调节各个执行器的开度。"
             )
 
     def _update_timestamp_label(self, snapshot: EdgeSnapshot) -> None:

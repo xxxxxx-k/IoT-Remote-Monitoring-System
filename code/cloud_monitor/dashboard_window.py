@@ -290,6 +290,18 @@ class TrendChartWidget(QFrame):
         oxygen_values = [sample[3] for sample in samples]
         foam_values = [sample[4] for sample in samples]
 
+        def set_adaptive_ylim(axis, values: list[float], min_span: float) -> None:
+            if not values:
+                return
+            v_min = min(values)
+            v_max = max(values)
+            diff = v_max - v_min
+            mid = (v_min + v_max) / 2
+            if diff < min_span * 0.4:
+                axis.set_ylim(mid - min_span, mid + min_span)
+            else:
+                axis.set_ylim(mid - diff, mid + diff)
+
         upper_axis = self._figure.add_subplot(211)
         lower_axis = self._figure.add_subplot(212, sharex=upper_axis)
 
@@ -312,17 +324,11 @@ class TrendChartWidget(QFrame):
 
         l1 = upper_axis.plot(x_axis, temperature_values, color="#cb5d3d", linewidth=2.2, label="温度")
         upper_axis.set_ylabel("温度 (°C)", color="#cb5d3d")
-        y_min, y_max = upper_axis.get_ylim()
-        if y_max - y_min < 5.0:
-            mid = (y_max + y_min) / 2
-            upper_axis.set_ylim(mid - 2.5, mid + 2.5)
+        set_adaptive_ylim(upper_axis, temperature_values, 0.5)
 
         l2 = upper_axis_twin.plot(x_axis, oxygen_values, color="#3f7886", linewidth=2.2, label="溶氧")
         upper_axis_twin.set_ylabel("溶氧 (%)", color="#3f7886")
-        y_min, y_max = upper_axis_twin.get_ylim()
-        if y_max - y_min < 30.0:
-            mid = (y_max + y_min) / 2
-            upper_axis_twin.set_ylim(mid - 15.0, mid + 15.0)
+        set_adaptive_ylim(upper_axis_twin, oxygen_values, 5.0)
 
         upper_axis.set_title(f"设备 {state.device_id} 最近 {len(samples)} 个采样点趋势", color="#294050", fontsize=12)
         
@@ -337,17 +343,11 @@ class TrendChartWidget(QFrame):
 
         l3 = lower_axis.plot(x_axis, ph_values, color="#4b86c5", linewidth=2.2, label="酸碱度")
         lower_axis.set_ylabel("酸碱度 (pH)", color="#4b86c5")
-        y_min, y_max = lower_axis.get_ylim()
-        if y_max - y_min < 1.25:
-            mid = (y_max + y_min) / 2
-            lower_axis.set_ylim(mid - 0.625, mid + 0.625)
+        set_adaptive_ylim(lower_axis, ph_values, 0.1)
 
         l4 = lower_axis_twin.plot(x_axis, foam_values, color="#d3893c", linewidth=2.2, label="泡沫")
         lower_axis_twin.set_ylabel("泡沫 (%)", color="#d3893c")
-        y_min, y_max = lower_axis_twin.get_ylim()
-        if y_max - y_min < 20.0:
-            mid = (y_max + y_min) / 2
-            lower_axis_twin.set_ylim(mid - 10.0, mid + 10.0)
+        set_adaptive_ylim(lower_axis_twin, foam_values, 2.5)
         
         lines_lower = l3 + l4
         labels_lower = [l.get_label() for l in lines_lower]
@@ -739,11 +739,9 @@ class CloudMonitorWindow(QMainWindow):
         self._lower_layout = lower_layout
 
         trend_panel, trend_layout = self._build_section_panel("趋势图")
+        trend_panel.setFixedHeight(450)
         self._trend_chart = TrendChartWidget(self)
-        self._trend_chart.setMinimumHeight(360)
-        self._trend_chart.setMaximumHeight(480)
         trend_layout.addWidget(self._trend_chart, 1)
-        trend_layout.addStretch(1)
 
         side_panel = QWidget(self)
         side_panel.setObjectName("SidePanel")
@@ -840,7 +838,7 @@ class CloudMonitorWindow(QMainWindow):
         detail_compact = window_width < 1320
         self._lower_layout.setDirection(QBoxLayout.Direction.LeftToRight)
         self._control_panel.set_compact_mode(detail_compact)
-        self._trend_chart.setMaximumHeight(340 if window_width < 1280 else 360)
+        self._trend_chart.setFixedHeight(340 if window_width < 1280 else 350)
 
         overview_columns = 2 if window_width >= 760 else 1
         sensor_columns = 4 if window_width >= 1320 else 2 if window_width >= 900 else 1

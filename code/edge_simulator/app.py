@@ -91,6 +91,7 @@ def main(
     window.mode_switch_requested.connect(simulator.set_control_mode)
     window.simulator_start_requested.connect(simulator.start)
     window.simulator_stop_requested.connect(simulator.stop)
+    window.actuator_changed.connect(simulator.update_actuator_from_ui)
     window.exit_requested.connect(window.close)
 
     mqtt_thread: QThread | None = None

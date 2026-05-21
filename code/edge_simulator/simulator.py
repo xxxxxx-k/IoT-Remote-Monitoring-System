@@ -26,7 +26,6 @@ from code.fermenter_core import (
     ActuatorState,
     CommandMessage,
     ControlMode,
-    FermenterLocalFuzzyController,
     SensorState,
     TelemetryMessage,
     generate_timestamp,
@@ -99,7 +98,6 @@ class FermenterEdgeSimulator(QObject):
         self._tick_index = 0
         self._history_size = max(20, int(history_size))
         self._random = random.Random(random_seed)
-        self._controller = FermenterLocalFuzzyController()
 
         self._sensor_state = SensorState(
             temperature=32.4,
@@ -129,7 +127,7 @@ class FermenterEdgeSimulator(QObject):
         if self._timer.isActive():
             return
         # 启动时主动 tick 一次，让界面立刻有初始数据显示，不用等第一个定时器周期。
-        self._emit_log("边缘仿真设备启动，本地模糊控制已就绪。")
+        self._emit_log("边缘仿真设备启动，本地手动控制已就绪。")
         self._on_timer_tick()
         self._timer.start()
         self.running_state_changed.emit(True)
@@ -147,18 +145,23 @@ class FermenterEdgeSimulator(QObject):
             self._emit_log(f"收到无效控制模式：{mode_value}")
             return
 
-        
-
         if requested_mode is self._control_mode:
             return
 
         self._control_mode = requested_mode
         self._remote_override = requested_mode is ControlMode.REMOTE
         if requested_mode is ControlMode.LOCAL:
-            self._emit_log("已切换到本地模式，发酵罐将使用实验四内部模糊控制器自动调节。")
+            self._emit_log("已切换到本地模式，可通过界面滑块手动调节各执行器。")
         else:
             self._emit_log("已切换到远程模式，等待云端指令接管执行器。")
         self._emit_snapshot()
+
+    def update_actuator_from_ui(self, key: str, value: float) -> None:
+        # 仅在本地手动模式下接收界面拖拽控制
+        if self._control_mode is ControlMode.LOCAL:
+            if hasattr(self._actuator_state, key):
+                setattr(self._actuator_state, key, round(_clamp(value, 0.0, 100.0), 2))
+                self._publish_current_telemetry()
 
     def update_mqtt_status(self, connected: bool, status_text: str) -> None:
         self._mqtt_connected = bool(connected)
@@ -189,11 +192,10 @@ class FermenterEdgeSimulator(QObject):
             if self._control_mode is not ControlMode.LOCAL:
                 self._emit_log("已收到 MQTT 模式切换指令，边缘端已切回本地模式。")
             else:
-                self._emit_log("已收到本地模式保持指令，边缘端继续由本地控制器接管。")
+                self._emit_log("已收到本地模式保持指令，边缘端继续保持本地控制。")
 
             self._control_mode = ControlMode.LOCAL
             self._remote_override = False
-            self._apply_local_control()
             self._publish_current_telemetry()
             return
 
@@ -224,7 +226,7 @@ class FermenterEdgeSimulator(QObject):
         self._tick_index += 1
         self._simulate_process()
         if self._control_mode is ControlMode.LOCAL:
-            self._apply_local_control()
+            self._hold_remote_control()
             self._remote_override = False
         else:
             self._hold_remote_control()
@@ -292,49 +294,7 @@ class FermenterEdgeSimulator(QObject):
         self._sensor_state.foam_level = round(_clamp(self._sensor_state.foam_level + foam_delta, 0.0, 40.0), 2)
         self._sensor_state.timestamp = generate_timestamp()
 
-    def _apply_local_control(self) -> None:
-        """本地模式下，用模糊控制器根据温度、pH 和溶氧计算执行器开度。
 
-        其中搅拌开度由模糊控制器根据溶氧输出，再叠加一个防泡安全修正，
-        避免泡沫过高时仍持续放大搅拌。
-        """
-        controller_output = self._controller.evaluate(
-            self._sensor_state.temperature,
-            self._sensor_state.ph_value,
-            self._sensor_state.dissolved_oxygen,
-        )
-        heating_opening = _clamp(float(controller_output["heating"]), 0.0, 100.0)
-        acid_opening = _clamp(float(controller_output["acid_pump"]), 0.0, 100.0)
-        alkali_opening = _clamp(float(controller_output["alkali_pump"]), 0.0, 100.0)
-        agitation_opening = _clamp(float(controller_output["agitation"]), 0.0, 100.0)
-
-        # 温度过高时启动冷却回路，并限制加热开度上限为 5%，防止温度继续上升。
-        # 冷却仍保留为安全逻辑：当温度超出正常工艺上限时，优先快速拉回区间。
-        if self._sensor_state.temperature >= 35.1:
-            cooling_opening = _clamp((self._sensor_state.temperature - 35.1) * 60.0, 0.0, 100.0)
-            heating_opening = min(heating_opening, 5.0)
-        else:
-            cooling_opening = 0.0
-
-        heating_opening = _zero_small_opening(heating_opening)
-        cooling_opening = _zero_small_opening(cooling_opening)
-        acid_opening = _zero_small_opening(acid_opening)
-        alkali_opening = _zero_small_opening(alkali_opening)
-
-        # 搅拌开度 = 模糊控制输出 - 泡沫过高抑制
-        # 泡沫超过 18cm 时按每高 1cm 降低 1.4% 搅拌来控泡（搅拌越强泡越多）。
-        anti_foam_adjustment = max(0.0, self._sensor_state.foam_level - 18.0) * 1.4
-        agitation_opening = _clamp(agitation_opening - anti_foam_adjustment, 20.0, 100.0)
-
-        self._actuator_state = ActuatorState(
-            heating=round(heating_opening, 2),
-            cooling=round(cooling_opening, 2),
-            acid_pump=round(acid_opening, 2),
-            alkali_pump=round(alkali_opening, 2),
-            agitation=round(agitation_opening, 2),
-            timestamp=generate_timestamp(),
-            online=True,
-        )
 
     def _hold_remote_control(self) -> None:
         """远程模式下保持当前执行器状态不变（由云端指令决定），只做范围裁剪。"""
